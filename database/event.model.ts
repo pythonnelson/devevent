@@ -116,17 +116,47 @@ const EventSchema = new Schema<IEvent>({
 EventSchema.index({ slug: 1 }, { unique: true });
 
 // Pre-save hook for slug generation and date/time normalization
-EventSchema.pre('save', function(next) {
+EventSchema.pre('save', async function(next) {
   const event = this as IEvent;
   
   // Generate slug only if title is new or modified
   if (event.isNew || event.isModified('title')) {
-    event.slug = event.title
+    const baseSlug = event.title
       .toLowerCase()
       .trim()
       .replace(/[^\w\s-]/g, '') // Remove special characters
       .replace(/[\s_-]+/g, '-') // Replace spaces and underscores with hyphens
       .replace(/^-+|-+$/g, ''); // Remove leading/trailing hyphens
+    
+    try {
+      // Find unique slug by checking for collisions
+      let uniqueSlug = baseSlug;
+      let counter = 0;
+      
+      while (true) {
+        // Query for existing slugs that match the current candidate
+        const query: any = { slug: uniqueSlug };
+        // Exclude current document when updating
+        if (!event.isNew) {
+          query._id = { $ne: event._id };
+        }
+        
+        const existingEvent = await event.constructor.findOne(query);
+        
+        if (!existingEvent) {
+          // No collision found, use this slug
+          event.slug = uniqueSlug;
+          break;
+        }
+        
+        // Collision found, increment counter and try again
+        counter++;
+        uniqueSlug = `${baseSlug}-${counter}`;
+      }
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      return next(new Error(`Failed to generate unique slug: ${errorMessage}`));
+    }
   }
   
   // Normalize date to ISO format if modified

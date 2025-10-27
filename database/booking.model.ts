@@ -50,8 +50,9 @@ BookingSchema.pre('save', async function(next) {
       if (!eventExists) {
         return next(new Error('Referenced event does not exist'));
       }
-    } catch {
-      return next(new Error('Failed to validate event reference'));
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      return next(new Error(`Failed to validate event reference: ${errorMessage}`));
     }
   }
   
